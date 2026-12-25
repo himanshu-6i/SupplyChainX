@@ -8,6 +8,72 @@ SupplyChainX runs in **two seamless modes**:
 
 ---
 
+## System Architecture
+
+```mermaid
+flowchart TB
+    subgraph Client["Presentation & Real-Time Layer"]
+        UI["React 18 + TypeScript Control Tower (Claymorphic UI, Live SVG Maps & Charts)"]
+    end
+
+    subgraph Edge["Ingress & AWS Edge"]
+        ALB["AWS ALB / Nginx Reverse Proxy"]
+        MW["FastAPI Middleware (Correlation ID · Sliding-Window Rate Limiter · Idempotency-Key)"]
+    end
+
+    subgraph Core["Application Services (FastAPI on ECS Fargate)"]
+        ORD["Order Service (State Machine + Idempotency)"]
+        INV["Inventory Service (Optimistic Locking CAS + Restock)"]
+        SHP["Shipment & Tracking Service (GPS Interpolation + WebSocket Hub)"]
+        OPT["Route Optimizer (Dijkstra Corridor + 2-opt VRP)"]
+        FC["Demand Forecaster (Holt-Winters + Safety Stock / ROP)"]
+        REL["Reliability & Chaos Console (Circuit Breakers · DLQ · Fault Injection)"]
+    end
+
+    subgraph Data["Storage & Caching"]
+        PG[("PostgreSQL 16 (RDS Multi-AZ) - Domain + Outbox + DLQ + Dedup Tables")]
+        REDIS[("Redis 7 (ElastiCache) - Cache-Aside & Rate Limit Windows")]
+    end
+
+    subgraph Async["Event-Driven Spine (At-Least-Once -> Effectively-Once)"]
+        RELAY["Outbox Relay Worker (FOR UPDATE SKIP LOCKED)"]
+        KAFKA[["Kafka / Redpanda / AWS MSK - orders.events · inventory.events · shipments.events"]]
+        CONS["Idempotent Saga Consumers (Full-Jitter Retry + Circuit Breaker)"]
+        DLQ[("Dead Letter Queue (Inspect + Replay)")]
+    end
+
+    subgraph Obs["Observability"]
+        PROM["Prometheus (/metrics scrape)"]
+        GRAF["Grafana Dashboards & CloudWatch Logs"]
+    end
+
+    UI -->|REST API| ALB
+    UI <-->|"WebSocket /ws/tracking"| SHP
+    ALB --> MW
+    MW --> ORD & INV & SHP & OPT & FC & REL
+
+    ORD & INV & SHP --> PG
+    INV & FC & MW --> REDIS
+    OPT & FC --> PG
+
+    PG -->|"ACID Outbox (PENDING)"| RELAY
+    RELAY -->|Keyed Partition Publish| KAFKA
+    KAFKA --> CONS
+    CONS -->|"Reserve / Dispatch / Compensate"| PG
+    CONS -->|"Exhausted retries / Breaker OPEN"| DLQ
+    REL -->|1-Click Replay| KAFKA
+    CONS -->|Live Events| SHP
+
+    Core --> PROM --> GRAF
+```
+
+### Architecture Flow in 30 Seconds
+1. **Write Path (Zero Dual-Write)**: Order API commits `orders` + `outbox_events` in one ACID transaction — fast response with zero lost events.
+2. **Async Saga (Zero Oversell + Fault Isolation)**: Outbox Relay publishes keyed by `order_id` to Kafka; Inventory consumer reserves stock with **Optimistic Locking**, Shipment consumer books carriers behind a **Circuit Breaker**, and failures trigger **Full-Jitter Retry → DLQ** + **Compensating Rollback**.
+3. **Intelligence & Observability**: **Dijkstra + 2-opt VRP** minimizes route distance/CO₂, **Holt-Winters** forecasts demand & Reorder Points (ROP), and **WebSocket + Prometheus + Grafana** provide real-time visibility.
+
+---
+
 ## Core Engineering Highlights
 
 | Domain / Pattern | Implementation | Where to Inspect |
