@@ -1,0 +1,56 @@
+{
+  "title": "SupplyChainX — Distributed Backend Overview",
+  "uid": "supplychainx-overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "HTTP Requests / sec",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [{ "expr": "sum(rate(http_requests_total[1m])) by (method)", "legendFormat": "{{method}}" }]
+    },
+    {
+      "id": 2,
+      "title": "API Latency p95 (seconds)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p95"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Orders Created Total",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 8 },
+      "targets": [{ "expr": "sum(orders_created_total)" }]
+    },
+    {
+      "id": 4,
+      "title": "DLQ Open Depth",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 6, "x": 6, "y": 8 },
+      "targets": [{ "expr": "dlq_depth" }]
+    },
+    {
+      "id": 5,
+      "title": "Outbox Pending Events",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 6, "x": 12, "y": 8 },
+      "targets": [{ "expr": "outbox_pending_count" }]
+    },
+    {
+      "id": 6,
+      "title": "Circuit Breaker States (0=CLOSED,1=HALF,2=OPEN)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 6, "x": 18, "y": 8 },
+      "targets": [{ "expr": "circuit_breaker_state", "legendFormat": "{{breaker}}" }]
+    }
+  ]
+}

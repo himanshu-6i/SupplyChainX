@@ -1,0 +1,6 @@
+-r requirements.txt
+psycopg[binary]>=3.2.0
+redis>=5.0.0
+aiokafka>=0.11.0
+alembic>=1.13.0
+gunicorn>=22.0.0

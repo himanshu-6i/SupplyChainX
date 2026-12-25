@@ -1,0 +1,10 @@
+[project]
+name = "supplychainx-backend"
+version = "1.0.0"
+description = "SupplyChainX — Distributed Event-Driven Logistics Platform"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-v"
